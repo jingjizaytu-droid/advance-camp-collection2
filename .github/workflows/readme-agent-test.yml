@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$README" = '# advance-camp-collection2'
-          branch=agent/readme-test-1
+          branch=agent/readme-test-1-automatic
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             git fetch origin "$branch"
             test "$(git show FETCH_HEAD:README.md)" = "$README"

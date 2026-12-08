@@ -1,0 +1,55 @@
+name: README agent test
+on:
+  issues:
+    types: [labeled]
+permissions: {}
+concurrency: readme-agent-test
+jobs:
+  generate:
+    if: github.event.label.name == '実装開始' && github.event.issue.number == 1 && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      readme: ${{ steps.codex.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: openai/codex-action@v1
+        id: codex
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          sandbox: read-only
+          prompt: 'Write the complete README.md for the integration test in issue 1. Return exactly one Markdown H1 heading containing the repository name advance-camp-collection2, without code fences.'
+  propose:
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Propose verified README
+        env:
+          README: ${{ needs.generate.outputs.readme }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$README" = '# advance-camp-collection2'
+          branch=agent/readme-test-1
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch origin "$branch"
+            test "$(git show FETCH_HEAD:README.md)" = "$README"
+          else
+            git switch -c "$branch"
+            test ! -e README.md
+            printf '%s\n' "$README" > README.md
+            git add README.md
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Add project name to README'
+            git push origin "$branch"
+          fi
+          if [ -z "$(gh pr list --head "$branch" --state all --json number --jq '.[0].number // empty')" ]; then
+            gh pr create --base main --head "$branch" --title 'Add project name to README' --body 'Closes #1'
+          fi
